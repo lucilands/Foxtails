@@ -43,7 +43,7 @@ int foxctl_fetch_cmd(int timeout) {
     memset(foxctl_buf, 0, 1024);
 
     recv(client.fd, foxctl_buf, 1024, 0);
-    clog(CLOG_TRACE, "Foxctl: recv %s", foxctl_buf);
+    clog(CLOG_DEBUG, "Foxctl: recv %s", foxctl_buf);
 
     if (strcmp(foxctl_buf, "SHUTDOWN") == 0) {
         ret = FOXCTL_STOP;
@@ -54,7 +54,7 @@ int foxctl_fetch_cmd(int timeout) {
 
     close(client.fd);
     free(client.address);
-    clog(CLOG_TRACE, "Connection to foxctl client closed");
+    clog(CLOG_DEBUG, "Connection to foxctl client closed");
     return ret;
 }
 
