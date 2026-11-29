@@ -1,5 +1,8 @@
-CFLAGS=-Wall -Wextra -std=gnu99 -Iinclude -MMD -MP -flto -O2 -Werror -march=native -fno-fast-math -fsigned-zeros -ffp-contract=on -fno-strict-aliasing -fno-omit-frame-pointer
-LDFLAGS=-lpthread
+CFLAGS=-Wall -Wextra -std=gnu99 -Iinclude -MMD -MP -flto -O2 -Werror -march=native -fno-plt \
+	   -pthread -fstack-protector-strong -D_FORTIFY_SOURCE=3 -fstack-clash-protection -fcf-protection=full \
+	   -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -Wformat=2 -Wimplicit-fallthrough \
+	   -fzero-call-used-regs=used-gpr
+LDFLAGS=-pthread -flto -Wl,-z,relro,-z,now
 
 UTILS_OBJ:=utils/sockets.o\
 		   utils/workers.o\
@@ -41,7 +44,6 @@ $(BINDIR):
 -include $(UTILS_OBJ:.o=.d)
 
 clean:
-	rm -r $(BINDIR)
-	rm $(UTILS_OBJ)
-	rm $(UTILS_OBJ:%.o=%.d)
-	rm $(OBJ)
+	rm -rf $(BINDIR)
+	rm -f $(UTILS_OBJ) $(FT_OBJ) $(FF_OBJ)
+	rm -f $(patsubst %.o,%.d,$(UTILS_OBJ) $(FT_OBJ) $(FF_OBJ))
