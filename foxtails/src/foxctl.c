@@ -2,6 +2,7 @@
 
 #include <string.h>
 #include <sockets.h>
+#include <sys/un.h>
 #include <unistd.h>
 #include <poll.h>
 #include <sys/socket.h>
@@ -60,4 +61,5 @@ int foxctl_fetch_cmd(int timeout) {
 
 void foxctl_stop() {
     close(foxctl_socket.fd);
+    unlink(((struct sockaddr_un*)foxctl_socket.address)->sun_path);
 }

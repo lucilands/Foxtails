@@ -79,8 +79,8 @@ bool socket_accept(socket_t sock, socket_t *client) {
             return false;
         }
 
-        clog(CLOG_FATAL, "Accept failed: %s", strerror(errno));
-        exit(1);
+        clog(CLOG_ERROR, "Accept failed: %s", strerror(errno));
+        return false;
     }
 
     int flags = fcntl(client->fd, F_GETFL, 0);

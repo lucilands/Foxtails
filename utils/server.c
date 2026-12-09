@@ -8,6 +8,7 @@
 #include <unistd.h>
 #include <sys/epoll.h>
 #include <arpa/inet.h>
+#include <sys/un.h>
 
 #include <errno.h>
 #include <stdio.h>
@@ -220,5 +221,9 @@ void server_delete(server_t server) {
     pthread_mutex_destroy(&server.free_list.lock);
     close(server.socket.fd);
     close(server.epoll_instance);
+
+    if (server.socket.address->sa_family == AF_UNIX) {
+        unlink(((struct sockaddr_un*)server.socket.address)->sun_path);
+    }
     clog(CLOG_INFO, "Server shut down");
 }
