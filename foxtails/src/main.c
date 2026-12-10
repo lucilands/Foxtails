@@ -25,12 +25,15 @@
 
 struct foxtails_config config = {0};
 static bool running = true;
+static bool restart = false;
 
 void sigint(int _) {(void)_;running = false;}
 
 void load_config() {
-    clog(CLOG_DEBUG, "Loading config from foxtails.conf");
     config.file = config_parse("foxtails.conf");
+    clog_muted_level = config_get_int(config.file, "server", "log-level");
+
+    clog(CLOG_DEBUG, "Loading config from foxtails.conf");
 
     char *log_file_path = config_get(config.file, "server", "log-file");
     if (log_file_path) {
@@ -61,14 +64,14 @@ void load_config() {
     config.routes = routes_parse("routes.conf");
 }
 
-int main(void) {
+int main(int argc, char *argv[]) {
+    (void)argc;
     cpool_t mempool = cpool_init(4096);
     signal(SIGINT, sigint);
     clog_set_fmt("[Foxtails] " CLOG_PRETTY_FMT);
 
     load_config();
 
-    clog_muted_level = config_get_int(config.file, "server", "log-level");
     int num_workers = config_get_int(config.file, "server", "num-workers");
     if (!num_workers) num_workers = 8;
 
@@ -81,7 +84,7 @@ int main(void) {
     if (!unix_path) server = server_init_http(max_connections, num_workers, port ? port : 8080);
     else server = server_init_unix(max_connections, num_workers, unix_path);
 
-    char *foxctl_path = config_get(config.file, "server", "foxctl_path");
+    char *foxctl_path = config_get(config.file, "server", "foxctl-path");
     if (!foxctl_path) {
         clog(CLOG_WARNING, "foxctl_path not set, foxctl will not be available");
     }
@@ -105,6 +108,7 @@ int main(void) {
             case FOXCTL_NONE: break;
             case FOXCTL_STOP: running = false; break;
             case FOXCTL_RELOAD: load_config(); break;
+            case FOXCTL_RESTART: running = false; restart = true; break;
             default: break;
         }
 
@@ -158,5 +162,11 @@ int main(void) {
     config_delete(config.file);
     cpool_uninit(mempool);
     if (config.server_log_fp) fclose(config.server_log_fp);
+    if (restart) {
+        clog(CLOG_INFO, "Restarting");
+        execv(argv[0], argv);
+        clog(CLOG_FATAL, "execv failed: %s", strerror(errno));
+        return 1;
+    }
     return 0;
 }

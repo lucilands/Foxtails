@@ -1,7 +1,13 @@
 #!/usr/bin/env bash
 
 
-foxctl_path=$(sed -n 's/^[[:space:]]*foxctl_path[[:space:]]*=[[:space:]]*//p' foxtails.conf | tail -n 1)
+foxctl_path=$(sed -n 's/^[[:space:]]*foxctl-path[[:space:]]*=[[:space:]]*//p' foxtails.conf | tail -n 1)
+
+if [ ! -S "$foxctl_path" ]; then
+    echo "$0: Foxtails control socket not found, is foxtails running?"
+    echo "$0: Remember to set the foxctl-path config value in your foxtails.conf"
+    exit 1
+fi
 
 mode=$1
 
@@ -16,8 +22,11 @@ case "$mode" in
     reload)
         echo -n "RELOAD" | nc -U "$foxctl_path"
         ;;
+    restart)
+        echo -n "RESTART" | nc -U "$foxctl_path"
+        ;;
 
     *)
-        echo "Invalid mode \"$mode\""
+        echo "$0: Invalid mode $mode"
         exit 1
 esac
