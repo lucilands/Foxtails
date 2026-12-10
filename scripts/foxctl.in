@@ -1,7 +1,37 @@
 #!/usr/bin/env bash
 
-
 foxctl_path=$(sed -n 's/^[[:space:]]*foxctl-path[[:space:]]*=[[:space:]]*//p' foxtails.conf | tail -n 1)
+cmd=$1
+
+order=(stop shutdown reload restart)
+
+declare -A cmds=(
+    [stop]=SHUTDOWN
+    [shutdown]=SHUTDOWN
+    [reload]=RELOAD
+    [restart]=RESTART
+)
+
+declare -A descs=(
+    [stop]="Stop the server"
+    [shutdown]="Stop the server"
+    [reload]="Reload the config"
+    [restart]="Restart the server"
+)
+usage() {
+    echo "Usage: $0 <command>"
+    echo
+    echo "Commands:"
+    for m in "${order[@]}"; do
+        printf '  %-10s %s\n' "$m" "${descs[$m]}"
+    done
+}
+
+if [[ -z $cmd || ! -v cmds[$cmd] ]]; then
+    [[ -n $cmd ]] && echo "$0: Invalid option $cmd"
+    usage
+    exit 1
+fi
 
 if [ ! -S "$foxctl_path" ]; then
     echo "$0: Foxtails control socket not found, is foxtails running?"
@@ -9,24 +39,4 @@ if [ ! -S "$foxctl_path" ]; then
     exit 1
 fi
 
-mode=$1
-
-case "$mode" in
-    stop)
-        echo -n "SHUTDOWN" | nc -U "$foxctl_path"
-        ;;
-    shutdown)
-        echo -n "SHUTDOWN" | nc -U "$foxctl_path"
-        ;;
-
-    reload)
-        echo -n "RELOAD" | nc -U "$foxctl_path"
-        ;;
-    restart)
-        echo -n "RESTART" | nc -U "$foxctl_path"
-        ;;
-
-    *)
-        echo "$0: Invalid mode $mode"
-        exit 1
-esac
+echo -n "${cmds[$cmd]}" | nc -U "$foxctl_path"
