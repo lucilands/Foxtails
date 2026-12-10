@@ -4,6 +4,7 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdio.h>
 
 
 #define WORKER_ACTION_PAYLOAD_SIZE 128
@@ -40,6 +41,8 @@ typedef struct {
     unsigned int id;
 } worker_thread_args_t;
 
+// Set the log output for worker threads. Must be called before worker_pool_init.
+void workers_set_log_output(FILE *fp);
 worker_pool_t worker_pool_init(unsigned int num_workers);
 void worker_pool_delete(worker_pool_t pool);
 

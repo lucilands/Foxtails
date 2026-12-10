@@ -1,6 +1,7 @@
 #include "config.h"
 #include "routing.h"
 #include "server.h"
+#include "foxtails.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <sys/epoll.h>
@@ -22,11 +23,7 @@
 #include <limits.h>
 
 
-extern config_t config;
-extern route_table_t routes;
-extern int backend_timeout;
-extern int request_timeout;
-
+extern struct foxtails_config config;
 
 
 int get_mime_type(const char *path) {
@@ -68,7 +65,7 @@ int verify_url(const char *approot, const char *full_path) {
 http_t get_path(const char *url) {
     http_t resp = NOT_FOUND;
 
-    char *approot = config_get(config, "app", "root");
+    char *approot = config_get(config.file, "app", "root");
     if (!approot) {
         static const char msg[] = "Internal Server Error (app.root key could not be found in config)";
         return (http_t) {
@@ -175,13 +172,13 @@ static http_t handle_reroute(http_t *req, route_t *route) {
 
 static http_t handle_proxy(http_t *req, route_t *route) {
     clog(CLOG_TRACE, "Proxy '%s' -> '%s'", req->path, route->dest);
-    socket_t backend = socket_create_auto(route->dest);
+    socket_t backend = socket_create_auto(route->dest, config.backend_timeout);
     if (backend.address == NULL) return NOT_FOUND;
 
-    http_send_request(backend.fd, *req, backend_timeout);
+    http_send_request(backend.fd, *req, config.backend_timeout);
     size_t len;
     http_recv_status_t status;
-    char *buf = http_recv_message(backend.fd, &len, req->method != REQUEST_HEAD, backend_timeout, &status);
+    char *buf = http_recv_message(backend.fd, &len, req->method != REQUEST_HEAD, config.backend_timeout, &status);
     if (len == 0) {
         clog(CLOG_WARNING, "No response from backend '%s' (status %d)", route->dest, status);
         free(buf);
@@ -207,8 +204,8 @@ static route_handler_t route_handlers[] = {
 http_t fetch_response(http_t req) {
     clog(CLOG_INFO, "%s %s", http_method_to_str(req.method), req.path);
 
-    for (unsigned int i = 0; i < routes.len; i++) {
-        route_t *route = &routes.routes[i];
+    for (unsigned int i = 0; i < config.routes.len; i++) {
+        route_t *route = &config.routes.routes[i];
         if (!(route->methods & req.method)) {continue;}
         if (strcmp(req.path, route->src) == 0) {
             return route_handlers[route->type](&req, route);
@@ -232,14 +229,14 @@ void worker_callback(void *payload, int type) {
             client_t *client = payload;
             size_t len;
             http_recv_status_t status;
-            char *buf = http_recv_message(client->socket.fd, &len, true, request_timeout, &status);
+            char *buf = http_recv_message(client->socket.fd, &len, true, config.request_timeout, &status);
             if (status != HTTP_RECV_OK) {
                 if (status == HTTP_RECV_TOO_LARGE) {
                     clog(CLOG_DEBUG, "Request head too large on fd=%d (slot %d); closing", client->socket.fd, client->idx);
-                    http_send_response(client->socket.fd, HEADERS_TOO_LARGE, request_timeout);
+                    http_send_response(client->socket.fd, HEADERS_TOO_LARGE, config.request_timeout);
                 } else if (status == HTTP_RECV_TIMEOUT && len > 0) {
                     clog(CLOG_DEBUG, "Incomplete request timed out on fd=%d (slot %d); closing", client->socket.fd, client->idx);
-                    http_send_response(client->socket.fd, REQUEST_TIMEOUT, request_timeout);
+                    http_send_response(client->socket.fd, REQUEST_TIMEOUT, config.request_timeout);
                 } else {
                     clog(CLOG_DEBUG, "Client closed connection (fd=%d, slot %d, status %d, %zu bytes)", client->socket.fd, client->idx, status, len);    
                 }
@@ -254,7 +251,7 @@ void worker_callback(void *payload, int type) {
             http_t req = http_request_parse(buf, len);
             free(buf);
             if (req.path == NULL) {
-                http_send_response(client->socket.fd, req, request_timeout);
+                http_send_response(client->socket.fd, req, config.request_timeout);
                 clog(CLOG_DEBUG, "Bad request on fd=%d (slot %d); closing", client->socket.fd, client->idx);
                 server_remove_client(client->serv, *client);
                 pthread_mutex_lock(&client->serv->free_list.lock);
@@ -264,7 +261,7 @@ void worker_callback(void *payload, int type) {
             }
             http_t response = fetch_response(req);
 
-            http_send_response(client->socket.fd, response, request_timeout);
+            http_send_response(client->socket.fd, response, config.request_timeout);
 
             if (http_is_keep_alive(&req)) {
                 struct epoll_event event = {

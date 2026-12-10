@@ -18,8 +18,6 @@
 #include <sys/un.h>
 #include <sys/time.h>
 
-extern int backend_timeout;
-
 
 socket_t socket_create_http(int port) {
     int fd = socket(AF_INET, SOCK_STREAM, 0);
@@ -127,7 +125,7 @@ socket_t socket_create_unix(char *path) {
 }
 
 
-socket_t socket_create_auto(char *url) {
+socket_t socket_create_auto(char *url, int timeout) {
     if (strlen(url) < strlen("http://")) {
         clog(CLOG_ERROR, "URL to short");
         return (socket_t){0};
@@ -174,7 +172,7 @@ socket_t socket_create_auto(char *url) {
             return (socket_t){0};
         }
 
-        struct timeval timeout_tv = { .tv_sec = backend_timeout, .tv_usec = 0 };
+        struct timeval timeout_tv = { .tv_sec = timeout, .tv_usec = 0 };
         setsockopt(client.fd, SOL_SOCKET, SO_RCVTIMEO, &timeout_tv, sizeof(timeout_tv));
         setsockopt(client.fd, SOL_SOCKET, SO_SNDTIMEO, &timeout_tv, sizeof(timeout_tv));
 
@@ -214,7 +212,7 @@ socket_t socket_create_auto(char *url) {
             return (socket_t){0};
         }
 
-        struct timeval timeout_tv = { .tv_sec = backend_timeout, .tv_usec = 0 };
+        struct timeval timeout_tv = { .tv_sec = timeout, .tv_usec = 0 };
         setsockopt(client.fd, SOL_SOCKET, SO_RCVTIMEO, &timeout_tv, sizeof(timeout_tv));
         setsockopt(client.fd, SOL_SOCKET, SO_SNDTIMEO, &timeout_tv, sizeof(timeout_tv));
 

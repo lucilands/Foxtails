@@ -13,6 +13,7 @@
 #include <unistd.h>
 
 #include "foxctl.h"
+#include "foxtails.h"
 
 #define CLOG_IMPLEMENTATION
 #include <clog.h>
@@ -21,64 +22,66 @@
 #include <cpool.h>
 
 
-config_t config;
-route_table_t routes;
-int backend_timeout;
-int request_timeout;
-FILE *server_log_fp = NULL;
 
+struct foxtails_config config = {0};
 static bool running = true;
 
 void sigint(int _) {(void)_;running = false;}
+
+void load_config() {
+    clog(CLOG_DEBUG, "Loading config from foxtails.conf");
+    config.file = config_parse("foxtails.conf");
+
+    char *log_file_path = config_get(config.file, "server", "log-file");
+    if (log_file_path) {
+        config.server_log_fp = fopen(log_file_path, "w");
+        if (!config.server_log_fp) {
+            clog(CLOG_ERROR, "Failed to open log-file '%s': %s (logging to stdout instead)",
+                 log_file_path, strerror(errno));
+        } else {
+            setvbuf(config.server_log_fp, NULL, _IOLBF, BUFSIZ);
+            clog_set_output(config.server_log_fp);
+            workers_set_log_output(config.server_log_fp);
+            clog(CLOG_INFO, "Logging to %s", log_file_path);
+        }
+    }
+
+    config.backend_timeout = config_get_int(config.file, "backends", "timeout");
+    if (!config.backend_timeout) config.backend_timeout = 5;
+    clog(CLOG_DEBUG, "Backend timeout: %ds", config.backend_timeout);
+
+    config.request_timeout = config_get_int(config.file, "server", "request-timeout");
+    if (!config.request_timeout) config.request_timeout = 10;
+    clog(CLOG_DEBUG, "Request timeout: %ds", config.request_timeout);
+
+    config.keep_alive_timeout = config_get_int(config.file, "server", "keep-alive-timeout");
+    if (!config.keep_alive_timeout) config.keep_alive_timeout = 75;
+    clog(CLOG_DEBUG, "Keep-alive timeout: %ds", config.keep_alive_timeout);
+
+    config.routes = routes_parse("routes.conf");
+}
 
 int main(void) {
     cpool_t mempool = cpool_init(4096);
     signal(SIGINT, sigint);
     clog_set_fmt("[Foxtails] " CLOG_PRETTY_FMT);
 
-    config = config_parse("foxtails.conf");
-    clog_muted_level = config_get_int(config, "server", "log-level");
+    load_config();
 
-    char *log_file_path = config_get(config, "server", "log-file");
-    if (log_file_path) {
-        server_log_fp = fopen(log_file_path, "w");
-        if (!server_log_fp) {
-            clog(CLOG_ERROR, "Failed to open log-file '%s': %s (logging to stdout instead)",
-                 log_file_path, strerror(errno));
-        } else {
-            setvbuf(server_log_fp, NULL, _IOLBF, BUFSIZ);
-            clog_set_output(server_log_fp);
-            clog(CLOG_INFO, "Logging to %s", log_file_path);
-        }
-    }
-
-    int num_workers = config_get_int(config, "server", "num-workers");
+    clog_muted_level = config_get_int(config.file, "server", "log-level");
+    int num_workers = config_get_int(config.file, "server", "num-workers");
     if (!num_workers) num_workers = 8;
 
-    int max_connections = config_get_int(config, "server", "max-connections");
+    int max_connections = config_get_int(config.file, "server", "max-connections");
     if (!max_connections) max_connections = 512;
 
-    int keep_alive_timeout = config_get_int(config, "server", "keep-alive-timeout");
-    if (!keep_alive_timeout) keep_alive_timeout = 75;
-    clog(CLOG_TRACE, "Keep-alive timeout: %ds", keep_alive_timeout);
-
-    backend_timeout = config_get_int(config, "backends", "timeout");
-    if (!backend_timeout) backend_timeout = 5;
-    clog(CLOG_TRACE, "Backend timeout: %ds", backend_timeout);
-
-    request_timeout = config_get_int(config, "server", "request-timeout");
-    if (!request_timeout) request_timeout = 10;
-    clog(CLOG_TRACE, "Request timeout: %ds", request_timeout);
-
-    routes = routes_parse("routes.conf");
-
-    char *unix_path = config_get(config, "server", "path");
-    int port = config_get_int(config, "server", "port");
+    char *unix_path = config_get(config.file, "server", "path");
+    int port = config_get_int(config.file, "server", "port");
     server_t server = {0};
     if (!unix_path) server = server_init_http(max_connections, num_workers, port ? port : 8080);
     else server = server_init_unix(max_connections, num_workers, unix_path);
 
-    char *foxctl_path = config_get(config, "server", "foxctl_path");
+    char *foxctl_path = config_get(config.file, "server", "foxctl_path");
     if (!foxctl_path) {
         clog(CLOG_WARNING, "foxctl_path not set, foxctl will not be available");
     }
@@ -101,6 +104,7 @@ int main(void) {
         switch (foxctl_cmd) {
             case FOXCTL_NONE: break;
             case FOXCTL_STOP: running = false; break;
+            case FOXCTL_RELOAD: load_config(); break;
             default: break;
         }
 
@@ -120,9 +124,9 @@ int main(void) {
                 if (!snapshot.is_alive || snapshot.in_flight) continue;
 
                 time_t idle = time(NULL) - snapshot.last_recv;
-                if (idle >= keep_alive_timeout) {
+                if (idle >= config.keep_alive_timeout) {
                     clog(CLOG_DEBUG, "Client fd=%d (slot %d) idle for %lds (limit %ds); closing",
-                            snapshot.socket.fd, i, (long)idle, keep_alive_timeout);
+                            snapshot.socket.fd, i, (long)idle, config.keep_alive_timeout);
                     server_remove_client(&server, snapshot);
                     continue;
                 }
@@ -150,9 +154,9 @@ int main(void) {
 
     foxctl_stop();
     server_delete(server);
-    routes_delete(routes);
-    config_delete(config);
+    routes_delete(config.routes);
+    config_delete(config.file);
     cpool_uninit(mempool);
-    if (server_log_fp) fclose(server_log_fp);
+    if (config.server_log_fp) fclose(config.server_log_fp);
     return 0;
 }
