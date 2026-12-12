@@ -30,6 +30,9 @@ static bool restart = false;
 void sigint(int _) {(void)_;running = false;}
 
 void load_config() {
+    config_delete(config.file);
+    routes_delete(config.routes);
+
     config.file = config_parse("foxtails.conf");
     clog_muted_level = config_get_int(config.file, "server", "log-level");
 
@@ -158,9 +161,9 @@ int main(int argc, char *argv[]) {
 
     foxctl_stop();
     server_delete(server);
-    routes_delete(config.routes);
     config_delete(config.file);
     cpool_uninit(mempool);
+    routes_delete(config.routes);
     if (config.server_log_fp) fclose(config.server_log_fp);
     if (restart) {
         clog(CLOG_INFO, "Restarting");
