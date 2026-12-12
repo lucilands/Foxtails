@@ -1,7 +1,7 @@
 FF_OBJ:=\
 	 $(FOXFANG_SRC)/main.o
 
-foxfang: $(FF_OBJ) $(BINDIR) $(UTILS_OBJ)
+$(BINDIR)/foxfang: $(FF_OBJ) $(BINDIR) $(UTILS_OBJ)
 	$(CC) -o $(BINDIR)/foxfang $(FF_OBJ) $(UTILS_OBJ) $(LDFLAGS)
 
 $(FF_OBJ):%.o: %.c

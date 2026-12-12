@@ -24,8 +24,8 @@ subst_vars=$(shell grep -ho '{[A-Za-z_][A-Za-z0-9_]*}' $(1) | tr -d '{}' | sort 
 $(foreach f,$(IN_FILES),$(foreach v,$(call subst_vars,$(f)),$(if $(filter undefined,$(origin $(v))),$(error $(v) is used in $(f) but not defined))))
 
 
-.PHONY: all clean foxfang foxtails run
-all: foxfang foxtails $(IN_OUT)
+.PHONY: all clean run
+all: $(BINDIR)/foxfang $(BINDIR)/foxtails $(IN_OUT)
 
 include foxtails/foxtails.make
 include foxfang/foxfang.make
